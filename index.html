@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Katana: Explosive Edition</title>
+    <style>
+        body {
+            margin: 0;
+            background:
+                radial-gradient(circle at center, transparent 10%, rgba(0,0,0,0.85) 100%),
+                repeating-linear-gradient(to right, #4a2e1b, #4a2e1b 40px, #362010 40px, #362010 42px);
+            overflow: hidden;
+            font-family: 'Trebuchet MS', sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+        canvas { display: block; }
+        
+        #ui {
+            position: absolute; top: 20px; left: 20px;
+            background: linear-gradient(to bottom, #c49a6c, #8b5a2b);
+            border: 3px solid #2d1a11; border-radius: 6px;
+            padding: 8px 20px; color: #fff; font-size: 24px; font-weight: bold;
+            box-shadow: 2px 4px 10px rgba(0,0,0,0.5); pointer-events: none;
+            display: none;
+            z-index: 5;
+        }
+        #ui-best { color: #ffcc00; }
+
+        #btn-quit-zen {
+            display: none;
+            position: absolute; top: 80px; left: 20px;
+            z-index: 100; background: rgba(0,0,0,0.6);
+            color: white; border: 2px solid #ffcc00;
+            padding: 8px 15px; cursor: pointer; border-radius: 6px;
+            font-weight: bold; transition: 0.2s;
+        }
+        #btn-quit-zen:hover { background: #ffcc00; color: #000; }
+
+        #fps-counter {
+            position: absolute; top: 20px; right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #555; border-radius: 4px;
+            padding: 5px 10px; color: #00ffcc; font-family: monospace; font-size: 16px; font-weight: bold;
+            z-index: 30; pointer-events: none;
+        }
+        
+        #main-menu {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 20;
+        }
+        .title { color: #ff3333; font-size: 80px; margin: 0; text-shadow: 2px 4px 15px #000; font-weight: 900; }
+        .subtitle { color: #ffcc00; font-size: 30px; margin-top: -10px; margin-bottom: 40px; letter-spacing: 2px; }
+        .mode-btn {
+            background: linear-gradient(to bottom, #c49a6c, #8b5a2b);
+            border: 3px solid #2d1a11; border-radius: 10px;
+            padding: 15px 30px; color: #fff; font-size: 22px; font-weight: bold;
+            margin: 10px; cursor: pointer; transition: transform 0.2s, filter 0.2s;
+            width: 500px; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        .mode-btn:hover { transform: scale(1.05); filter: brightness(1.2); }
+        .mode-desc { display: block; font-size: 15px; color: #ddd; margin-top: 5px; font-weight: normal;}
+
+        #btn-survival { background: linear-gradient(to bottom, #b30000, #660000); border-color: #ff3333; }
+
+        #msg-container {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; display: none; pointer-events: auto;
+            background: rgba(0, 0, 0, 0.9); padding: 30px; border-radius: 15px;
+            border: 3px solid #e74c3c;
+            box-shadow: 0 0 40px rgba(255, 50, 0, 0.6);
+            z-index: 10;
+        }
+        .game-over { color: #ff3333; font-size: 70px; font-weight: 900; margin: 0; text-shadow: 2px 2px 10px #000; }
+        .score-display { font-size: 28px; color: #ffcc00; margin: 15px 0; font-weight: bold; }
+        .menu-btn {
+            background: #444; border: 2px solid #fff; color: #fff; padding: 10px 20px;
+            font-size: 20px; cursor: pointer; border-radius: 8px; margin-top: 15px;
+            transition: 0.2s;
+        }
+        .menu-btn:hover { background: #666; }
+    </style>
+</head>
+<body>
+    <div id="fps-counter">FPS: 0</div>
+    
+    <div id="main-menu">
+        <h1 class="title">KATANA</h1>
+        <h2 class="subtitle">EXPLOSIVE EDITION</h2>
+        
+        <button class="mode-btn" id="btn-classic">
+            CLASSIC MODE
+            <span class="mode-desc">Dodge the bombs. Look for the 100k God Fruit!</span>
+        </button>
+        
+        <button class="mode-btn" id="btn-zen">
+            ZEN MODE
+            <span class="mode-desc">No bombs. Pure slicing. Watch for the 1k point Zen Blossom!</span>
+        </button>
+
+        <button class="mode-btn" id="btn-survival">
+            SURVIVAL MODE
+            <span class="mode-desc">Only bombs spawn! Dodge them for as long as you can.</span>
+        </button>
+    </div>
+
+    <div id="ui">
+        <span id="score-text">SCORE:</span> <span id="score">0</span> | 
+        <span id="ui-best"><span id="best-text">BEST:</span> <span id="high-score">0</span></span>
+    </div>
+
+    <button id="btn-quit-zen">END SESSION</button>
+    
+    <div id="msg-container">
+        <h1 class="game-over" id="game-over-title">GAME OVER</h1>
+        <div class="score-display" id="final-score-display">Score: 0</div>
+        <button class="menu-btn" id="btn-return-menu">Return to Menu</button>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false }); 
+const scoreEl = document.getElementById('score');
+const highScoreEl = document.getElementById('high-score');
+const scoreText = document.getElementById('score-text');
+const bestText = document.getElementById('best-text');
+const msgEl = document.getElementById('msg-container');
+const gameOverTitle = document.getElementById('game-over-title');
+const finalScoreDisplay = document.getElementById('final-score-display');
+const mainMenuEl = document.getElementById('main-menu');
+const uiEl = document.getElementById('ui');
+const fpsEl = document.getElementById('fps-counter');
+const quitZenBtn = document.getElementById('btn-quit-zen');
+
+let highScore = parseInt(localStorage.getItem('katanaHighScore')) || 16020;
+let bestSurvivalTime = parseFloat(localStorage.getItem('katanaBestTime')) || 0;
+highScoreEl.innerText = highScore;
+
+let frames = 0;
+let lastFpsTime = performance.now();
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+const FRUITS = ['🍎', '🍊', '🍉', '🍍', '🍓', '🍑', '🍋'];
+const FRUIT_COLORS = {
+    '🍎': '#ff2d2d', '🍊': '#ffae00', '🍉': '#26d701', '🍍': '#ffe100',
+    '🍓': '#beff00', '💣': '#ff0055', '🍑': '#ffb7a2', '🍋': '#fbff00',
+    '⭐': '#ffd700', '💎': '#00ffff', '🌸': '#ffb7c5', '👑': '#ffff00'
+};
+
+let state = {
+    inMenu: true,
+    mode: 'classic', 
+    score: 0,
+    startTime: 0,
+    active: false,
+    targets: [],
+    stains: [],
+    particles: [],
+    flashes: [], 
+    floatingTexts: [],
+    swordPath: [],
+    shake: 0
+};
+
+let currentMouse = { x: -1000, y: -1000 };
+
+document.getElementById('btn-classic').addEventListener('click', () => startGame('classic'));
+document.getElementById('btn-zen').addEventListener('click', () => startGame('zen'));
+document.getElementById('btn-survival').addEventListener('click', () => startGame('survival'));
+document.getElementById('btn-return-menu').addEventListener('click', showMenu);
+quitZenBtn.addEventListener('click', endZenMode);
+
+function startGame(selectedMode) {
+    state.mode = selectedMode;
+    state.inMenu = false;
+    state.active = true;
+    state.score = 0;
+    state.startTime = Date.now();
+    state.targets = [];
+    state.stains = [];
+    state.particles = [];
+    state.flashes = [];
+    state.floatingTexts = [];
+    state.swordPath = [];
+    
+    if (selectedMode === 'survival') {
+        scoreText.innerText = 'TIME:';
+        bestText.innerText = 'BEST:';
+        highScoreEl.innerText = bestSurvivalTime.toFixed(2) + 's';
+        scoreEl.innerText = '0.00s';
+        quitZenBtn.style.display = 'none';
+    } else {
+        scoreText.innerText = 'SCORE:';
+        bestText.innerText = 'BEST:';
+        highScoreEl.innerText = highScore;
+        scoreEl.innerText = '0';
+        quitZenBtn.style.display = selectedMode === 'zen' ? 'block' : 'none';
+    }
+    
+    mainMenuEl.style.display = 'none';
+    msgEl.style.display = 'none';
+    uiEl.style.display = 'block';
+    canvas.style.cursor = 'none'; 
+}
+
+function showMenu() {
+    state.inMenu = true;
+    state.active = false;
+    msgEl.style.display = 'none';
+    uiEl.style.display = 'none';
+    quitZenBtn.style.display = 'none';
+    mainMenuEl.style.display = 'flex';
+    canvas.style.cursor = 'default';
+}
+
+function endZenMode() {
+    if (state.mode === 'zen' && state.active) {
+        gameOverTitle.innerText = "SESSION ENDED";
+        gameOverTitle.style.color = "#00ffcc";
+        triggerEnd();
+    }
+}
+
+function triggerEnd() {
+    state.active = false;
+    canvas.style.cursor = 'default';
+    quitZenBtn.style.display = 'none';
+    
+    if (state.mode === 'survival') {
+        let isNewHighScore = false;
+        const finalTime = parseFloat(state.score);
+        if (finalTime > bestSurvivalTime) {
+            bestSurvivalTime = finalTime; 
+            localStorage.setItem('katanaBestTime', bestSurvivalTime.toFixed(2));
+            highScoreEl.innerText = bestSurvivalTime.toFixed(2) + 's'; 
+            isNewHighScore = true;
+        }
+        finalScoreDisplay.innerText = `Time: ${finalTime.toFixed(2)}s${isNewHighScore ? " (NEW BEST!)" : ""}`;
+    } else {
+        let isNewHighScore = false;
+        if (state.score > highScore) {
+            highScore = state.score; 
+            localStorage.setItem('katanaHighScore', highScore);
+            highScoreEl.innerText = highScore; 
+            isNewHighScore = true;
+        }
+        finalScoreDisplay.innerText = `Score: ${state.score}${isNewHighScore ? " (NEW BEST!)" : ""}`;
+    }
+    
+    msgEl.style.display = 'block';
+}
+
+class FloatingText {
+    constructor(x, y, text, color, size) {
+        this.x = x; this.y = y; this.text = text; this.color = color;
+        this.size = size; this.life = 1.0; this.vy = -2.5; 
+    }
+    update() { this.y += this.vy; this.life -= 0.02; }
+    draw() {
+        if (this.life <= 0) return false;
+        ctx.save(); ctx.globalAlpha = Math.max(0, this.life);
+        ctx.font = `bold ${this.size}px sans-serif`; ctx.textAlign = "center";
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.strokeText(this.text, this.x, this.y);
+        ctx.fillStyle = this.color; ctx.fillText(this.text, this.x, this.y);
+        ctx.restore(); return true;
+    }
+}
+
+class Target {
+    constructor(isBomb, isRare = false, isUltraRare = false, isZenFruit = false, isGodFruit = false) {
+        this.isBomb = isBomb; this.isRare = isRare; this.isUltraRare = isUltraRare; 
+        this.isZenFruit = isZenFruit; this.isGodFruit = isGodFruit;
+        this.mode = state.mode;
+        
+        if (this.isBomb) { this.emoji = '💣'; } 
+        else if (this.isGodFruit) { this.emoji = '👑'; }
+        else if (this.isZenFruit) { this.emoji = '🌸'; }
+        else if (this.isUltraRare) { this.emoji = '💎'; } 
+        else if (this.isRare) { this.emoji = '⭐'; } 
+        else { this.emoji = FRUITS[Math.floor(Math.random() * FRUITS.length)]; }
+
+        this.size = (this.isBomb || this.isGodFruit) ? 80 : (this.isZenFruit ? 80 : 60); 
+        this.sliced = false;
+        
+        this.x = Math.random() * (canvas.width - 200) + 100; this.y = canvas.height + 50;
+        let speedMult = this.isGodFruit ? 1.8 : (this.isZenFruit ? 1.6 : (this.isUltraRare ? 1.4 : (this.isRare ? 1.2 : 1)));
+        this.vx = (this.x < canvas.width / 2 ? 1 : -1) * (Math.random() * 4 + 2) * speedMult;
+        this.vy = -(Math.random() * 5 + 15) * speedMult;
+        
+        this.rotation = 0; this.rotationSpeed = (Math.random() - 0.5) * 0.2;
+    }
+    update() { 
+        this.vy += 0.22; 
+        this.x += this.vx; this.y += this.vy; this.rotation += this.rotationSpeed; 
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.rotation);
+        
+        if (this.isGodFruit) {
+            const pulse = Math.abs(Math.sin(Date.now() / 40));
+            ctx.fillStyle = `rgba(255, 215, 0, ${0.5 + (pulse * 0.5)})`;
+            ctx.beginPath(); ctx.arc(0, 0, this.size * 0.75, 0, Math.PI * 2); ctx.fill();
+        } else if (this.isBomb) {
+            const scale = 1 + Math.sin(Date.now() / 80) * 0.1; ctx.scale(scale, scale);
+            const pulse = Math.abs(Math.sin(Date.now() / 100));
+            ctx.fillStyle = `rgba(255, 0, 0, ${0.2 + (pulse * 0.4)})`;
+            ctx.beginPath(); ctx.arc(0, 0, this.size * 0.55, 0, Math.PI * 2); ctx.fill();
+        } else if (this.isZenFruit) {
+            const pulse = Math.abs(Math.sin(Date.now() / 60));
+            ctx.fillStyle = `rgba(255, 105, 180, ${0.4 + (pulse * 0.6)})`;
+            ctx.beginPath(); ctx.arc(0, 0, this.size * 0.65, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.font = `${this.size}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(this.emoji, 0, 0); ctx.restore();
+    }
+}
+
+// Particle, Flash, Stain classes remain the same
+class Particle {
+    constructor(x, y, color, isExplosion = false) {
+        this.x = x; this.y = y; this.color = color; this.life = 1.0;
+        const speed = isExplosion ? 25 : 16;
+        this.vx = (Math.random() - 0.5) * speed; this.vy = (Math.random() - 0.5) * speed;
+    }
+    update() { this.x += this.vx; this.y += this.vy; this.life -= 0.03; }
+    draw() {
+        if (this.life <= 0) return false;
+        ctx.fillStyle = this.color; ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillRect(this.x, this.y, 8, 8); ctx.globalAlpha = 1; return true;
+    }
+}
+
+class ExplosionFlash {
+    constructor(x, y) { this.x = x; this.y = y; this.radius = 10; this.alpha = 1.0; }
+    draw() {
+        this.radius += 30; this.alpha -= 0.04; 
+        if (this.alpha <= 0) return false;
+        ctx.save(); ctx.globalAlpha = Math.max(0, this.alpha);
+        const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        gradient.addColorStop(0.3, 'rgba(255, 200, 0, 0.8)');
+        gradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+        ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill(); ctx.restore(); return true;
+    }
+}
+
+class Stain {
+    constructor(x, y, color) {
+        this.x = x; this.y = y; this.color = color; this.startTime = Date.now(); this.duration = 670;
+        this.blobs = [];
+        const numBlobs = 4 + Math.floor(Math.random() * 5);
+        for (let i = 0; i < numBlobs; i++) {
+            this.blobs.push({ ox: (Math.random() - 0.5) * 50, oy: (Math.random() - 0.5) * 50, r: 10 + Math.random() * 25 });
+        }
+    }
+    draw() {
+        const elapsed = Date.now() - this.startTime;
+        const alpha = Math.max(0, 0.8 - (0.8 * (elapsed / this.duration)));
+        if (alpha <= 0) return false;
+        ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = this.color; ctx.beginPath();
+        for (let b of this.blobs) { ctx.moveTo(this.x + b.ox, this.y + b.oy); ctx.arc(this.x + b.ox, this.y + b.oy, b.r, 0, Math.PI * 2); }
+        ctx.fill(); ctx.restore(); return true;
+    }
+}
+
+function checkSlice(target, p1, p2) {
+    const l2 = (p2.x - p1.x)**2 + (p2.y - p1.y)**2;
+    if (l2 === 0) return Math.hypot(target.x - p1.x, target.y - p1.y) < target.size * 0.6;
+    let t = Math.max(0, Math.min(1, ((target.x - p1.x) * (p2.x - p1.x) + (target.y - p1.y) * (p2.y - p1.y)) / l2));
+    return Math.hypot(target.x - (p1.x + t * (p2.x - p1.x)), target.y - (p1.y + t * (p2.y - p1.y))) < target.size * 0.6;
+}
+
+function triggerBomb(x, y) {
+    if (!state.active) return;
+    gameOverTitle.innerText = "GAME OVER";
+    gameOverTitle.style.color = "#ff3333";
+    state.shake = 45;
+    state.flashes.push(new ExplosionFlash(x, y));
+    for (let i = 0; i < 60; i++) {
+        const color = Math.random() > 0.5 ? '#ff3300' : '#ffaa00';
+        state.particles.push(new Particle(x, y, color, true));
+    }
+    setTimeout(triggerEnd, 100);
+}
+
+function animate() {
+    const nowTime = performance.now();
+    frames++;
+    if (nowTime - lastFpsTime >= 1000) {
+        fpsEl.innerText = `FPS: ${frames}`;
+        frames = 0;
+        lastFpsTime = nowTime;
+    }
+
+    ctx.fillStyle = '#111';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const bgGradient = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 10, canvas.width/2, canvas.height/2, canvas.width);
+    bgGradient.addColorStop(0, '#362010');
+    bgGradient.addColorStop(1, '#110500');
+    ctx.fillStyle = bgGradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (state.shake > 0) {
+        ctx.setTransform(1, 0, 0, 1, (Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        state.shake *= 0.8;
+    } else {
+        ctx.resetTransform();
+    }
+
+    state.stains = state.stains.filter(s => s.draw());
+
+    if (state.active && !state.inMenu) {
+        if (state.mode === 'survival') {
+            state.score = ((Date.now() - state.startTime) / 1000).toFixed(2);
+            scoreEl.innerText = state.score + 's';
+            let spawnRate = Math.min(0.04 + (parseFloat(state.score) * 0.002), 0.15); 
+            if (Math.random() < spawnRate) {
+                // Survival mode only bombs
+                let edge = Math.floor(Math.random() * 4);
+                let t = new Target(true);
+                // Custom edge spawn for survival
+                if (edge === 0) { t.x = Math.random() * canvas.width; t.y = -100; t.vx = (Math.random()-0.5)*10; t.vy = 8; }
+                else if (edge === 1) { t.x = Math.random() * canvas.width; t.y = canvas.height+100; t.vx = (Math.random()-0.5)*10; t.vy = -8; }
+                else if (edge === 2) { t.x = -100; t.y = Math.random() * canvas.height; t.vx = 8; t.vy = (Math.random()-0.5)*10; }
+                else { t.x = canvas.width+100; t.y = Math.random() * canvas.height; t.vx = -8; t.vy = (Math.random()-0.5)*10; }
+                state.targets.push(t);
+            }
+        } else {
+            if (Math.random() < 0.04) {
+                let rand = Math.random();
+                let isBomb = state.mode !== 'zen' && rand < Math.min(0.08 + (state.score * 0.0002), 0.40); 
+                
+                // NEW: God Fruit 1% Chance (Classic only)
+                let isGodFruit = state.mode === 'classic' && !isBomb && rand > 0.99;
+                
+                let isUltraRare = !isBomb && !isGodFruit && rand > 0.98; 
+                let isRare = !isBomb && !isGodFruit && !isUltraRare && rand > 0.94; 
+                let isZenFruit = state.mode === 'zen' && !isBomb && !isGodFruit && rand < 0.025; 
+                
+                state.targets.push(new Target(isBomb, isRare, isUltraRare, isZenFruit, isGodFruit));
+            }
+        }
+
+        const now = Date.now();  
+        state.swordPath = state.swordPath.filter(p => now - p.time < 120);
+        
+        if (state.swordPath.length > 1) {
+            for (let i = 1; i < state.swordPath.length; i++) {
+                const p1 = state.swordPath[i-1]; const p2 = state.swordPath[i];
+                const op = i / state.swordPath.length;
+                ctx.lineCap = "round"; ctx.strokeStyle = `rgba(255,255,255,${op})`;
+                ctx.lineWidth = op * 6; ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+            }
+            const p1 = state.swordPath[state.swordPath.length - 2];
+            const p2 = state.swordPath[state.swordPath.length - 1];
+            
+            for (let t of state.targets) {
+                if (!t.sliced && checkSlice(t, p1, p2)) {
+                    if (t.isBomb) triggerBomb(t.x, t.y);
+                    else {
+                        t.sliced = true;
+                        if (t.isGodFruit) {
+                            state.score += 100000;
+                            state.floatingTexts.push(new FloatingText(t.x, t.y, '+100,000!', '#ffff00', 100));
+                        } else if (t.isZenFruit) {
+                            state.score += 1000; 
+                            state.floatingTexts.push(new FloatingText(t.x, t.y, '+1000', '#ffb7c5', 80));
+                        } else if (t.isUltraRare) {
+                            state.score += 75; 
+                            state.floatingTexts.push(new FloatingText(t.x, t.y, '+75', '#00ffff', 60));
+                        } else if (t.isRare) {
+                            state.score += 50; 
+                            state.floatingTexts.push(new FloatingText(t.x, t.y, '+50', '#ffd700', 44)); 
+                        } else {
+                            state.score += 10; 
+                            state.floatingTexts.push(new FloatingText(t.x, t.y, '+10', '#ffffff', 28)); 
+                        }
+                        scoreEl.innerText = state.score;
+                        state.stains.push(new Stain(t.x, t.y, FRUIT_COLORS[t.emoji] || '#fff'));
+                    }
+                }
+            }
+        }
+    }
+
+    state.targets = state.targets.filter(t => !t.sliced && t.x > -300 && t.x < canvas.width + 300 && t.y > -300 && t.y < canvas.height + 300);
+    for (let t of state.targets) { t.update(); t.draw(); }
+    state.flashes = state.flashes.filter(f => f.draw());
+    state.particles = state.particles.filter(p => { p.update(); return p.draw(); });
+    state.floatingTexts = state.floatingTexts.filter(ft => { ft.update(); return ft.draw(); });
+    requestAnimationFrame(animate);
+}
+
+function updateMouse(e) {
+    if (!state.active || state.inMenu) return; 
+    currentMouse.x = e.clientX || (e.touches && e.touches[0].clientX);
+    currentMouse.y = e.clientY || (e.touches && e.touches[0].clientY);
+    if (currentMouse.x !== undefined) state.swordPath.push({ x: currentMouse.x, y: currentMouse.y, time: Date.now() });
+}
+
+window.addEventListener('mousemove', updateMouse);
+window.addEventListener('touchmove', (e) => { e.preventDefault(); updateMouse(e); }, { passive: false });
+window.addEventListener('mouseout', () => { currentMouse.x = -1000; currentMouse.y = -1000; });
+
+showMenu();
+animate();
+</script>
+</body>
+</html>
